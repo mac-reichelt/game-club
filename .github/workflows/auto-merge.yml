@@ -36,10 +36,17 @@ jobs:
   gate:
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    # Narrow triggers: skip runs that cannot lead to a merge (failed/cancelled
+    # upstream runs, bot reviews, other event types) so no runner minutes burn.
     if: >-
-      github.event_name != 'workflow_run' ||
-      (github.event.workflow_run.event == 'pull_request' &&
-       github.event.workflow_run.head_repository.full_name == github.repository)
+      (github.event_name == 'workflow_run' &&
+       github.event.workflow_run.event == 'pull_request' &&
+       github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.head_repository.full_name == github.repository) ||
+      (github.event_name == 'pull_request_review' &&
+       github.event.review.state == 'approved' &&
+       github.event.review.user.type != 'Bot') ||
+      github.event_name == 'workflow_dispatch'
     permissions:
       contents: read
       pull-requests: read

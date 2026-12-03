@@ -31,7 +31,7 @@ A "book club, but for games" web app. Members nominate games, vote via ranked-ch
 - `src/lib/elections.ts` — Election management (close, tally, auto-expire)
 - `src/lib/types.ts` — TypeScript interfaces
 - `src/lib/seed.ts` — Sample data seeder (`npm run seed`)
-- `src/middleware.ts` — Auth middleware (redirects unauthenticated users to /login)
+- `src/proxy.ts` — Auth proxy (Next 16 successor to middleware) (redirects unauthenticated users to /login)
 
 ### Database Tables
 `members`, `games`, `elections`, `election_games`, `ballots`, `election_rounds`, `reviews`, `sessions`
@@ -84,7 +84,7 @@ which agents you consulted and why (e.g., "Consulted: security-review per routin
 
 | Path glob | Agent(s) to consult before editing |
 |---|---|
-| `src/lib/auth.ts`, `src/middleware.ts` | `security-review` |
+| `src/lib/auth.ts`, `src/proxy.ts` | `security-review` |
 | `src/app/api/**` | `software-engineer` + `security-review` (input validation) |
 | `src/lib/db.ts` (schema changes) | `architect` |
 | `src/lib/db.ts`, `src/lib/types.ts` | `architect` (new tables/interfaces) |
