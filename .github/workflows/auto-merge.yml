@@ -36,10 +36,17 @@ jobs:
   gate:
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    # Narrow triggers: skip runs that cannot lead to a merge (failed/cancelled
+    # upstream runs, bot reviews, other event types) so no runner minutes burn.
     if: >-
-      github.event_name != 'workflow_run' ||
-      (github.event.workflow_run.event == 'pull_request' &&
-       github.event.workflow_run.head_repository.full_name == github.repository)
+      (github.event_name == 'workflow_run' &&
+       github.event.workflow_run.event == 'pull_request' &&
+       github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.head_repository.full_name == github.repository) ||
+      (github.event_name == 'pull_request_review' &&
+       github.event.review.state == 'approved' &&
+       github.event.review.user.type != 'Bot') ||
+      github.event_name == 'workflow_dispatch'
     permissions:
       contents: read
       pull-requests: read
@@ -190,7 +197,7 @@ jobs:
     steps:
       - name: Mint short-lived GitHub App token
         id: app-token
-        uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1 # v3.2.0
+        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
         with:
           client-id: ${{ vars.APP_ID }}
           private-key: ${{ secrets.APP_PRIVATE_KEY }}
