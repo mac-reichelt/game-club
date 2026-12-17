@@ -3,7 +3,7 @@ import fs from "fs";
 import path from "path";
 
 const repoRoot = path.resolve(__dirname, "..", "..");
-const loginPagePath = path.join(repoRoot, "src", "app", "login", "page.tsx");
+const loginPagePath = path.join(repoRoot, "src", "app", "login", "LoginForm.tsx");
 const forgotPasswordPagePath = path.join(repoRoot, "src", "app", "forgot-password", "page.tsx");
 
 describe("sign-in recovery UI", () => {
