@@ -3,6 +3,10 @@ export interface Member {
   name: string;
   avatar: string;
   joined_at: string;
+  /** Legacy admin flag (game-club #155); permissions now come from roles. */
+  is_admin: boolean;
+  /** Effective permissions from the member's roles (see lib/permissions.ts). */
+  permissions: string[];
 }
 
 export interface Game {
@@ -10,7 +14,6 @@ export interface Game {
   title: string;
   platform: string;
   description: string;
-  image_url: string;
   stores_json: string;
   trailer_url: string;
   nominated_by: number;

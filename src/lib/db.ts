@@ -1,6 +1,7 @@
 import Database from "better-sqlite3";
 import path from "path";
 import fs from "fs";
+import { ensureRbac } from "@/lib/permissions";
 
 const DATA_DIR = path.join(process.cwd(), "data");
 if (!fs.existsSync(DATA_DIR)) {
@@ -40,7 +41,6 @@ function initSchema(db: Database.Database) {
       title TEXT NOT NULL,
       platform TEXT NOT NULL DEFAULT '',
       description TEXT NOT NULL DEFAULT '',
-      image_url TEXT NOT NULL DEFAULT '',
       stores_json TEXT NOT NULL DEFAULT '',
       trailer_url TEXT NOT NULL DEFAULT '',
       nominated_by INTEGER NOT NULL REFERENCES members(id),
@@ -138,6 +138,13 @@ function initSchema(db: Database.Database) {
   if (!memberCols.some((c) => c.name === "deactivated_at")) {
     db.exec("ALTER TABLE members ADD COLUMN deactivated_at TEXT");
   }
+  if (!memberCols.some((c) => c.name === "is_admin")) {
+    db.exec(
+      "ALTER TABLE members ADD COLUMN is_admin INTEGER NOT NULL DEFAULT 0"
+    );
+  }
+  ensureAdmin(db);
+  ensureRbac(db);
 
   const electionCols = db
     .prepare("PRAGMA table_info(elections)")
@@ -166,6 +173,26 @@ function initSchema(db: Database.Database) {
   if (!electionCols.some((c) => c.name === "auto_close_at_votes")) {
     db.exec("ALTER TABLE elections ADD COLUMN auto_close_at_votes INTEGER");
   }
+
+  // games.avg_rating caches the review average; the review route keeps it current.
+  // Recompute once per start so it can never drift (#158).
+  db.exec(
+    "UPDATE games SET avg_rating = (SELECT AVG(rating) FROM reviews WHERE reviews.game_id = games.id)"
+  );
+}
+
+/**
+ * Make sure the club has an admin (game-club #155). If nobody is admin yet,
+ * the longest-standing enabled, active member (lowest id) becomes one. More
+ * Legacy flag only: permissions now come from roles (lib/permissions.ts), and this
+ * flag only seeds the initial Owner/Admin role assignment.
+ */
+export function ensureAdmin(db: Database.Database) {
+  db.exec(`
+    UPDATE members SET is_admin = 1
+    WHERE id = (SELECT MIN(id) FROM members WHERE disabled = 0 AND active = 1)
+      AND NOT EXISTS (SELECT 1 FROM members WHERE is_admin = 1)
+  `);
 }
 
 export default getDb;

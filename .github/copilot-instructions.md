@@ -14,7 +14,7 @@ A "book club, but for games" web app. Members nominate games, vote via ranked-ch
 
 ### Data Flow
 1. Members sign up/log in → session cookie set
-2. Nominate games (optionally search RAWG for metadata)
+2. Nominate games (optionally search gamedb, backed by IGDB, for metadata)
 3. Admin creates election from nominated games (2+ required)
 4. Members submit ranked ballots (one per election)
 5. Election auto-closes after 72 hours OR admin manually closes
@@ -31,7 +31,7 @@ A "book club, but for games" web app. Members nominate games, vote via ranked-ch
 - `src/lib/elections.ts` — Election management (close, tally, auto-expire)
 - `src/lib/types.ts` — TypeScript interfaces
 - `src/lib/seed.ts` — Sample data seeder (`npm run seed`)
-- `src/middleware.ts` — Auth middleware (redirects unauthenticated users to /login)
+- `src/proxy.ts` — Auth proxy (Next 16 successor to middleware) (redirects unauthenticated users to /login)
 
 ### Database Tables
 `members`, `games`, `elections`, `election_games`, `ballots`, `election_rounds`, `reviews`, `sessions`
@@ -66,14 +66,14 @@ A "book club, but for games" web app. Members nominate games, vote via ranked-ch
 ## External APIs
 | Source | Auth | Notes |
 |--------|------|-------|
-| RAWG | API key (optional) | Game search for nominations. If `RAWG_API_KEY` not set, search is disabled (returns 503) |
+| gamedb | `GAMEDB_URL` (optional) | Game search/import for nominations (gamedb uses IGDB). If unset, search is disabled (returns 503) |
 
 ## Gotchas
 - better-sqlite3 is synchronous — don't use in hot loops or it blocks the event loop
 - Password hashing uses SHA256 (not bcrypt) — adequate for a private club app, not for public-facing auth
 - Election auto-close runs on dashboard page load, not via cron — if nobody visits, elections may stay open past deadline
 - `next lint` requires `eslint.config.mjs` to exist — without it, the command prompts interactively and hangs in CI
-- RAWG API key is optional — the app works without it, but game search/import is disabled
+- `GAMEDB_URL` is optional — the app works without it, but game search/import is disabled
 - Telemetry disabled in Docker: `NEXT_TELEMETRY_DISABLED=1`
 
 ## Agent Routing
@@ -84,7 +84,7 @@ which agents you consulted and why (e.g., "Consulted: security-review per routin
 
 | Path glob | Agent(s) to consult before editing |
 |---|---|
-| `src/lib/auth.ts`, `src/middleware.ts` | `security-review` |
+| `src/lib/auth.ts`, `src/proxy.ts` | `security-review` |
 | `src/app/api/**` | `software-engineer` + `security-review` (input validation) |
 | `src/lib/db.ts` (schema changes) | `architect` |
 | `src/lib/db.ts`, `src/lib/types.ts` | `architect` (new tables/interfaces) |
@@ -93,7 +93,7 @@ which agents you consulted and why (e.g., "Consulted: security-review per routin
 | `.github/workflows/**` | `devops-engineer` + `security-review` |
 | `.github/agents/**`, `.github/instructions/**` | `devops-engineer` |
 | `src/__tests__/**` | `qa-engineer` |
-| `docs/**`, `README.md`, `CONTRIBUTING.md` | `tech-writer` |
+| `docs/**`, `README.md`, `CONTRIBUTING.md` | `docs-review` (tech-writer) |
 
 ### How to declare consultations in PR descriptions
 
@@ -108,3 +108,27 @@ Add a section to your PR body:
 
 If a path glob applies but the change is trivial (typo fix, rename only), you may
 skip consultation but must note it: "No agent consultation needed — trivial rename only."
+
+## Agent Infrastructure
+
+- **Team agents**: `.github/agents/` — 9-agent team roster (coordinator, producer, architect,
+  software-engineer, qa-engineer, devops-engineer, tech-writer, code-review, security-review),
+  plus `agentic-workflows.md` (gh-aw authoring agent).
+- **Instructions**: `.github/instructions/` (security, Docker, workflow hardening, cloud-agent
+  playbooks) and `.github/aw/instructions.md` (rules for agentic workflows — read before editing
+  any workflow).
+- **Agentic workflows (gh-aw)**: `code-review.md`, `security-review.md`, `devops-review.md`,
+  `docs-review.md`, `ci-doctor.md`, `issue-triage.md`. Edit the `.md`, then run
+  `gh aw compile --strict --action-mode action --action-tag aeaf7fe417d183340479027223c9a1c16464bdbc` and commit the `.lock.yml`. Review agents publish `agent/*` check runs.
+- **Deterministic plumbing (no LLM)**: `auto-merge.yml` (merge gate), `assign-coding-agent.yml`
+  (label `ready-for-coding-agent` → Copilot), `update-pr-branches.yml`, `main.yml`, `pr.yml`.
+- **Human gates**: the `ready-for-coding-agent` label, and maintainer approval for coding-agent PRs
+  and PRs touching `.github/**`, `Dockerfile`, `compose.yml` or `package.json`/`package-lock.json`.
+- **Inference**: agent workflows use `copilot-requests: write` (built-in token, org Copilot billing);
+  no Copilot PAT.
+- **Write credentials**: a GitHub App (`vars.APP_ID` = client ID, `secrets.APP_PRIVATE_KEY`) installed
+  on this repo only. gh-aw `safe-outputs.github-app` and `actions/create-github-app-token` mint
+  short-lived, per-job-scoped tokens for merges, branch updates and docs pushes (App-token events
+  trigger downstream workflows; `GITHUB_TOKEN` events do not).
+- **Only PAT**: `GH_AW_AGENT_TOKEN` (fine-grained, Issues R/W, this repo) for assigning the Copilot
+  coding agent — GitHub's assignment API rejects App installation tokens.

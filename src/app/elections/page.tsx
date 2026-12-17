@@ -1,6 +1,7 @@
 import getDb from "@/lib/db";
 import { ElectionWithWinner, GameWithNominator } from "@/lib/types";
 import { requireAuth } from "@/lib/auth";
+import { can } from "@/lib/permissions";
 import { checkAndCloseExpiredElections, getOpenElectionData } from "@/lib/elections";
 import Link from "next/link";
 import StartElectionButton from "./StartElectionButton";
@@ -52,7 +53,7 @@ export default async function ElectionsPage() {
     <div className="max-w-4xl mx-auto">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-2">
         <h1 className="text-3xl font-bold">Elections</h1>
-        {!openElection && nominations.length >= 2 && (
+        {can(user, "elections.create") && !openElection && nominations.length >= 2 && (
           <StartElectionButton games={nominations} />
         )}
       </div>
@@ -78,10 +79,12 @@ export default async function ElectionsPage() {
                 {openElection.election.closes_at && (
                   <CountdownTimer closesAt={openElection.election.closes_at} />
                 )}
-                <CloseElectionButton
-                  electionId={openElection.election.id}
-                  voteCount={openElection.voteCount}
-                />
+                {can(user, "elections.close") && (
+                  <CloseElectionButton
+                    electionId={openElection.election.id}
+                    voteCount={openElection.voteCount}
+                  />
+                )}
               </div>
             </div>
             <div className="grid gap-2">

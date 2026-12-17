@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import { useState } from "react";
 
 const links = [
@@ -14,18 +14,25 @@ interface NavbarUser {
   id: number;
   name: string;
   avatar: string;
+  permissions?: string[];
 }
 
 export default function Navbar({ user }: { user: NavbarUser }) {
   const pathname = usePathname();
-  const router = useRouter();
   const [loggingOut, setLoggingOut] = useState(false);
 
   async function handleLogout() {
     setLoggingOut(true);
-    await fetch("/api/auth/logout", { method: "POST" });
-    router.push("/login");
-    router.refresh();
+    try {
+      await fetch("/api/auth/logout", {
+        method: "POST",
+        credentials: "same-origin",
+        cache: "no-store",
+      });
+    } finally {
+      // Full navigation so no cached authenticated UI survives sign-out.
+      window.location.replace("/login");
+    }
   }
 
   return (
@@ -39,7 +46,10 @@ export default function Navbar({ user }: { user: NavbarUser }) {
           </Link>
         </div>
         <div className="flex-1 p-3 flex flex-col gap-1">
-          {links.map((link) => {
+          {(user.permissions?.includes("roles.manage")
+            ? [...links, { href: "/admin/roles", label: "Roles", icon: "🛡️" }]
+            : links
+          ).map((link) => {
             const isActive =
               link.href === "/"
                 ? pathname === "/"
@@ -81,7 +91,10 @@ export default function Navbar({ user }: { user: NavbarUser }) {
       {/* Mobile bottom bar */}
       <nav className="md:hidden fixed bottom-0 left-0 right-0 border-t border-[var(--color-border)] bg-[var(--color-surface)] z-40 safe-area-bottom">
         <div className="flex items-center justify-around px-1 py-1">
-          {links.map((link) => {
+          {(user.permissions?.includes("roles.manage")
+            ? [...links, { href: "/admin/roles", label: "Roles", icon: "🛡️" }]
+            : links
+          ).map((link) => {
             const isActive =
               link.href === "/"
                 ? pathname === "/"

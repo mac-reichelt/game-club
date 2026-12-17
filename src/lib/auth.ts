@@ -6,6 +6,7 @@ import { promisify } from "util";
 import Database from "better-sqlite3";
 import getDb from "./db";
 import { Member } from "./types";
+import { getMemberPermissions, Permission } from "./permissions";
 
 // ---------------------------------------------------------------------------
 // Password helpers (scrypt with legacy SHA-256 fallback)
@@ -83,8 +84,21 @@ export async function verifyPassword(
   }
 }
 
+/**
+ * Delete sessions past their expiry. Expired rows are already rejected by
+ * getMemberByToken; this just keeps the table from growing forever.
+ * datetime() normalises both ISO ("...T...Z") and SQLite-style timestamps.
+ */
+export function purgeExpiredSessions(db?: Database.Database): number {
+  const database = db ?? getDb();
+  return database
+    .prepare("DELETE FROM sessions WHERE datetime(expires_at) <= datetime('now')")
+    .run().changes;
+}
+
 export function createSession(memberId: number): string {
   const db = getDb();
+  purgeExpiredSessions(db);
   const token = crypto.randomBytes(32).toString("hex");
   const expiresAt = new Date(
     Date.now() + 30 * 24 * 60 * 60 * 1000
@@ -124,9 +138,14 @@ function getMemberByToken(token: string): Member | null {
     )
     .get(token) as { member_id: number } | undefined;
   if (!session) return null;
-  return db
-    .prepare("SELECT id, name, avatar, joined_at FROM members WHERE id = ?")
-    .get(session.member_id) as Member | null;
+  const row = db
+    .prepare(
+      "SELECT id, name, avatar, joined_at, is_admin FROM members WHERE id = ?"
+    )
+    .get(session.member_id) as (Omit<Member, "is_admin"> & { is_admin: number }) | undefined;
+  return row
+    ? { ...row, is_admin: row.is_admin === 1, permissions: getMemberPermissions(db, row.id) }
+    : null;
 }
 
 export function getUserFromToken(token: string | undefined): Member | null {
@@ -138,6 +157,19 @@ export async function getCurrentUser(): Promise<Member | null> {
   const cookieStore = await cookies();
   const token = cookieStore.get("session_token")?.value;
   return token ? getMemberByToken(token) : null;
+}
+
+/** For API routes: 401 when signed out, 403 without the permission, else the member. */
+export function authorize(
+  request: NextRequest,
+  perm?: Permission
+): { user: Member; error?: undefined } | { user?: undefined; error: { message: string; status: number } } {
+  const user = getUserFromToken(request.cookies.get("session_token")?.value);
+  if (!user) return { error: { message: "Unauthorized", status: 401 } };
+  if (perm && !user.permissions.includes(perm)) {
+    return { error: { message: "You don't have permission to do that", status: 403 } };
+  }
+  return { user };
 }
 
 export async function requireAuth(): Promise<Member> {

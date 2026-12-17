@@ -17,5 +17,8 @@ describe("isSignupAvailable", () => {
 
     vi.stubEnv("SIGNUP_INVITE_CODE", "");
     expect(isSignupAvailable()).toBe(false);
+
+    vi.stubEnv("SIGNUP_INVITE_CODE", undefined);
+    expect(isSignupAvailable()).toBe(false);
   });
 });
